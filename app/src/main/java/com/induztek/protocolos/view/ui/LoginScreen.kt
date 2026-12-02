@@ -31,7 +31,22 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.induztek.protocolos.view.utils.pulsoYRotacion
 import com.induztek.protocolos.viewmodels.LoginViewModel
 
-/** uso de pulso y rotación del logo **/
+/**
+ * PANTALLA DE LOGIN (capa View).
+ *
+ * Se comunica ÚNICAMENTE con LoginViewModel:
+ *   - Observa uiState con collectAsStateWithLifecycle.
+ *   - Escribe email/contraseña llamando a los handlers del ViewModel.
+ *   - El botón llama a viewModel.login().
+ *   - La pantalla NO consulta la base de datos ni valida credenciales:
+ *     solo dibuja el estado que el ViewModel publica.
+ *
+ * Cuando uiState.loggedUser deja de ser null, LaunchedEffect ejecuta
+ * onLoginSuccess, y AppNavigation navega a Home borrando el Login de la pila.
+ *
+ *
+ * logo animado, dos campos, error, spinner y credenciales de prueba.
+ */
 @Composable
 fun LoginScreen(viewModel: LoginViewModel, onLoginSuccess: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()

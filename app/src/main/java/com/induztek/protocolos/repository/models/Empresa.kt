@@ -5,26 +5,32 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Entidad de Room que representa la tabla "empresas".
- * Cada fila tiene un ID y un nombre.
+ * MODELO (capa Model de MVVM): empresa cliente.
+ *
+ * Es una clase independiente de User y de TipoUsuario. Ya no existe el rol
+ * "Empresa": una empresa es simplemente un cliente que se registra con su
+ * nombre y luego se reutiliza en el formulario de pruebas.
+ *
+ * Solo guarda:
+ *   - id: generado por SQLite.
+ *   - nombre: nombre de la empresa (único para no duplicarla).
+ *
+ * ¿Cómo se comunica?
+ *   AppDatabase -> EmpresaDao -> EmpresaViewModel -> PruebaFormScreen
+ *
+ * En la prueba se guarda el NOMBRE de la empresa (clienteInstalacion), no una
+ * FK, para mantener el ejemplo simple como el del profesor.
  */
 @Entity(
-    // Convierte esta clase en la tabla "empresas" de SQLite.
     tableName = "empresas",
-
-    // Indexa "nombre" y evita que se repitan nombres.
     indices = [Index(value = ["nombre"], unique = true)]
 )
 data class Empresa(
-    // ID único; Room lo genera al guardar una empresa nueva.
-    @PrimaryKey(autoGenerate = true)
-    val id: Int = 0,
-
-    // Columna que almacena el nombre de la empresa.
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val nombre: String
 ) {
     companion object {
-        // Regla común usada para validar el largo del nombre.
+        // Largo máximo del nombre para evitar textos desmedidos.
         const val MAX_LARGO = 80
     }
 }

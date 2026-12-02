@@ -32,37 +32,41 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
 import coil.compose.AsyncImage
 import com.induztek.protocolos.repository.models.Prueba
 import com.induztek.protocolos.view.utils.EstadoRecurso
 import com.induztek.protocolos.view.utils.formatearFechaHora
 import com.induztek.protocolos.view.utils.formatearMedicion
-import com.induztek.protocolos.viewmodels.EnvioOficinaViewModel
-import com.induztek.protocolos.viewmodels.EstadoEnvioOficina
 import com.induztek.protocolos.viewmodels.PruebaViewModel
 import com.induztek.protocolos.viewmodels.UserViewModel
 
+/**
+ * DETALLE DE UNA PRUEBA (capa View).
+ *
+ * Se comunica con:
+ *   - PruebaViewModel.getPrueba(id) para cargar la fila desde Room.
+ *   - UserViewModel.users para traducir usuarioId -> nombre del autor.
+ *   - AppNavigation.onComparar para abrir la pantalla de comparación.
+ *
+ * El estado de carga vive en esta pantalla con remember/LaunchedEffect,
+ * siguiendo el mismo patrón que ProductFormScreen del profesor cuando
+ * necesita una lectura puntual del ViewModel.
+ */
 @Composable
 fun PruebaDetailScreen(
     viewModel: PruebaViewModel,
     userViewModel: UserViewModel,
     idPrueba: Long,
-    onComparar: () -> Unit,
-    envioOficina: EnvioOficinaViewModel = composeViewModel()
+    onComparar: () -> Unit
 ) {
+    // Estado local de la lectura puntual.
     var prueba by remember { mutableStateOf<Prueba?>(null) }
     var cargando by remember { mutableStateOf(true) }
 
     val usuarios by userViewModel.users.collectAsStateWithLifecycle()
-
-    // Observamos el resultado del envío para actualizar el botón y el mensaje.
-    val estadoEnvio by envioOficina.estado.collectAsStateWithLifecycle()
-
-    // Relacionamos el ID del usuario con su nombre para mostrar el autor.
     val nombreUsuario = usuarios.associate { it.id to it.name }
 
-    // Cargamos desde Room la prueba seleccionada en el historial.
+    // Cada vez que cambia el id, se vuelve a cargar la prueba.
     LaunchedEffect(idPrueba) {
         cargando = true
         prueba = viewModel.getPrueba(idPrueba)
@@ -72,20 +76,14 @@ fun PruebaDetailScreen(
     val datos = prueba
 
     if (cargando) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
 
     if (datos == null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("No se encontró la prueba.")
         }
         return
@@ -97,26 +95,31 @@ fun PruebaDetailScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // Encabezado con el código y el tipo de equipo.
+        // ---------- Encabezado ----------
         Text(
-            text = datos.codigoEquipo,
+            datos.codigoEquipo,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = datos.tipoEquipo,
+            datos.tipoEquipo,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary
         )
 
         Spacer(Modifier.height(16.dp))
 
-        // Datos técnicos que quedaron guardados en Room.
+        // ---------- Datos técnicos ----------
         FilaDato("Empresa", datos.clienteInstalacion)
         FilaDato("Fecha y hora", formatearFechaHora(datos.fechaHora))
         FilaDato("Medición 1", formatearMedicion(datos.medicion1))
         FilaDato("Medición 2", formatearMedicion(datos.medicion2))
-        FilaDato("Observaciones", datos.observaciones.ifBlank { "Sin observaciones" })
+        FilaDato(
+            "Observaciones",
+            datos.observaciones.ifBlank { "Sin observaciones" }
+        )
+
+        // Autoría: el nombre sale de la tabla users mediante usuarioId.
         FilaDato(
             "Registrada por",
             nombreUsuario[datos.usuarioId] ?: "Usuario #${datos.usuarioId}"
@@ -126,7 +129,7 @@ fun PruebaDetailScreen(
         HorizontalDivider()
         Spacer(Modifier.height(16.dp))
 
-        // Mostramos la foto local cuando la prueba tiene una registrada.
+        // ---------- Foto de evidencia ----------
         if (datos.rutaFoto != null) {
             AsyncImage(
                 model = datos.rutaFoto,
@@ -153,7 +156,7 @@ fun PruebaDetailScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // La ubicación se muestra cuando tenemos ambas coordenadas.
+        // ---------- Ubicación ----------
         val lat = datos.latitud
         val lng = datos.longitud
 
@@ -173,56 +176,30 @@ fun PruebaDetailScreen(
 
         Spacer(Modifier.height(24.dp))
 
+        // ---------- Comparar con la medición anterior ----------
         Button(
             onClick = onComparar,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Comparar anterior", fontWeight = FontWeight.Bold)
         }
-
-        Spacer(Modifier.height(8.dp))
-
-        // El ViewModel convierte esta prueba y la envía con Retrofit.
-        Button(
-            onClick = { envioOficina.enviar(datos) },
-            enabled = estadoEnvio != EstadoEnvioOficina.ENVIANDO,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            val textoBoton = if (estadoEnvio == EstadoEnvioOficina.ERROR) {
-                "Reintentar envío"
-            } else {
-                "Enviar a Oficina"
-            }
-            Text(textoBoton)
-        }
-
-        // Mostramos el resultado de la petición a Spring Boot.
-        when (estadoEnvio) {
-            EstadoEnvioOficina.PENDIENTE -> Unit
-            EstadoEnvioOficina.ENVIANDO -> Text("Enviando protocolo…")
-            EstadoEnvioOficina.ENVIADO -> {
-                Text("Protocolo recibido en Oficina")
-                // Con este ID podemos consultar la misma prueba en el servidor.
-                Text("ID de Oficina: ${datos.idOficina}")
-            }
-            EstadoEnvioOficina.ERROR -> {
-                Text("El envío falló. La prueba sigue guardada en este dispositivo.")
-            }
-        }
     }
 }
 
-// Reutilizamos la presentación de cada etiqueta y su valor.
+/**
+ * Fila "Etiqueta: valor" reutilizada en el detalle.
+ * Se mantiene privada porque es un formato exclusivo de esta pantalla.
+ */
 @Composable
 private fun FilaDato(etiqueta: String, valor: String) {
     Column(modifier = Modifier.padding(bottom = 8.dp)) {
         Text(
-            text = etiqueta,
+            etiqueta,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = valor,
+            valor,
             style = MaterialTheme.typography.bodyLarge
         )
     }

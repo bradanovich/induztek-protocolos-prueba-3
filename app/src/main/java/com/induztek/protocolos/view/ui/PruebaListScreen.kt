@@ -49,9 +49,22 @@ import com.induztek.protocolos.view.utils.formatearFechaHora
 import com.induztek.protocolos.viewmodels.PruebaViewModel
 import com.induztek.protocolos.viewmodels.UserViewModel
 
-/** historial, búsqueda, editar y eliminar **/
+/**
+ * LISTA / HISTORIAL DE PRUEBAS (capa View).
 
-
+ *   - Lista reactiva desde PruebaViewModel.pruebas.
+ *   - FAB para crear una prueba nueva.
+ *   - Botones editar y eliminar en cada tarjeta.
+ *   - Al tocar una tarjeta se abre el detalle.
+ *
+ * Además conserva el buscador de Induztek (filtra por código, tipo o empresa)
+ * y muestra el nombre del autor usando UserViewModel.users.
+ *
+ * ¿Cómo se comunica?
+ *   PruebaViewModel -> pruebas (Flow de Room)
+ *   UserViewModel   -> users (para traducir usuarioId -> nombre)
+ *   AppNavigation   -> onAdd, onEdit y onDetail
+ */
 @Composable
 fun PruebaListScreen(
     viewModel: PruebaViewModel,

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -24,6 +25,8 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -31,7 +34,10 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -64,15 +70,27 @@ import com.induztek.protocolos.viewmodels.TipoUsuarioViewModel
 import com.induztek.protocolos.viewmodels.UserViewModel
 import kotlinx.coroutines.launch
 
-/** apertura del formulario y argumentos **/
-/** aplicación de transiciones al NavHost **/
-
-// Objeto que centraliza los nombres de todas las rutas de la aplicación.
+/**
+ * RUTAS DE NAVEGACIÓN
+ *
+ * Se usa un object con constantes y funciones helper:
+ *   - LOGIN es el destino inicial.
+ *   - HOME es el centro de la app después de autenticarse.
+ *   - PRUEBAS es el historial (equivalente a Productos del profesor).
+ *   - USERS y TIPOS son los CRUD de usuarios y tipos de usuario.
+ *   - CAMERA es la pantalla de demostración del recurso nativo.
+ *
+ * Los formularios llevan argumento id:
+ *   prueba_form?id=0  -> crear
+ *   prueba_form?id=7  -> editar
+ *   user_form?id=0    -> crear
+ *   user_form?id=3    -> editar
+ */
 object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
     const val PRUEBAS = "pruebas"
-    const val PRUEBA_FORM = "prueba_form?id={id}" // define la ruta del formulario y que acepta un id
+    const val PRUEBA_FORM = "prueba_form?id={id}"
     const val PRUEBA_DETAIL = "prueba_detalle/{idPrueba}"
     const val COMPARAR = "comparar/{idPrueba}"
     const val USERS = "users"
@@ -81,12 +99,9 @@ object Routes {
     const val CAMERA = "camera"
     const val TIPOS = "tipos_usuario"
 
-    // Genera la ruta del formulario: 0 crea y otro ID edita.
     fun pruebaForm(id: Long = 0L) = "prueba_form?id=$id"
     fun userForm(id: Int = 0) = "user_form?id=$id"
-    // Genera la ruta del detalle de una prueba concreta.
     fun detalle(id: Long) = "prueba_detalle/$id"
-    // Genera la ruta para comparar con una prueba anterior.
     fun comparar(id: Long) = "comparar/$id"
 }
 
@@ -96,7 +111,6 @@ object Routes {
  * label: texto visible.
  * icon: ícono Material.
  */
-// Describe una opción del menú: ruta, texto visible e ícono.
 data class MenuItem(val route: String, val label: String, val icon: ImageVector)
 
 /**
@@ -155,7 +169,6 @@ private fun titleFor(route: String?): String = when (route) {
  *   Cada pantalla recibe sus ViewModels y callbacks de navegación.
  */
 @OptIn(ExperimentalMaterial3Api::class)
-// @Composable indica que esta función construye parte de la interfaz con Compose.
 @Composable
 fun AppNavigation(
     loginViewModel: LoginViewModel,
@@ -164,13 +177,13 @@ fun AppNavigation(
     tipoUsuarioViewModel: TipoUsuarioViewModel,
     empresaViewModel: EmpresaViewModel
 ) {
-    // Controlador que ordena los cambios de pantalla y conserva la pila de navegación.
     val navController = rememberNavController()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    // Observa cuál es la ruta que está visible actualmente.
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val snackbarHostState = remember { SnackbarHostState() }
+    var sincronizando by remember { mutableStateOf(false) }
 
     // Estado de sesión: usuario logueado (o null si todavía no entra).
     val loginState by loginViewModel.uiState.collectAsStateWithLifecycle()
@@ -189,12 +202,22 @@ fun AppNavigation(
         if (isLogin && drawerState.isOpen) drawerState.close()
     }
 
+    // Al iniciar sesión se sincroniza el backend con la caché de Room.
+    // El orden respeta las claves foráneas: tipos -> usuarios -> empresas -> pruebas.
+    LaunchedEffect(loginState.loggedUser?.id) {
+        if (loginState.loggedUser != null) {
+            tipoUsuarioViewModel.refrescar()
+            userViewModel.refrescar()
+            empresaViewModel.refrescar()
+            pruebaViewModel.refrescar()
+        }
+    }
+
     /**
      * Navegación entre opciones principales.
      * popUpTo(HOME) mantiene Inicio como raíz y evita apilar pantallas
      * principales una sobre otra. launchSingleTop evita duplicar la actual.
      */
-    // Navega a una pantalla principal sin duplicarla en la pila.
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
             popUpTo(Routes.HOME) { saveState = false }
@@ -202,7 +225,32 @@ fun AppNavigation(
         }
     }
 
-    ModalNavigationDrawer( // Muestra el drawer con el menú lateral
+    // Sincronización manual del menú lateral: MySQL -> API -> Room.
+    fun sincronizar() {
+        if (sincronizando) return
+
+        scope.launch {
+            sincronizando = true
+
+            val resultados = listOf(
+                tipoUsuarioViewModel.refrescar(),
+                userViewModel.refrescar(),
+                empresaViewModel.refrescar(),
+                pruebaViewModel.refrescar()
+            )
+
+            sincronizando = false
+            snackbarHostState.showSnackbar(
+                if (resultados.all { it }) {
+                    "Sincronización completada"
+                } else {
+                    "No se pudo sincronizar con el servidor"
+                }
+            )
+        }
+    }
+
+    ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !isLogin,
         drawerContent = {
@@ -241,6 +289,22 @@ fun AppNavigation(
 
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
+                    // Sincronización manual con el backend/MySQL.
+                    NavigationDrawerItem(
+                        label = {
+                            Text(if (sincronizando) "Sincronizando..." else "Sincronizar")
+                        },
+                        icon = { Icon(Icons.Default.Sync, contentDescription = null) },
+                        selected = false,
+                        onClick = {
+                            scope.launch { drawerState.close() }
+                            sincronizar()
+                        },
+                        modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
+                    )
+
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
                     // Cerrar sesión: limpia LoginViewModel y vuelve al Login
                     // borrando toda la pila para que "atrás" no regrese a Home.
                     NavigationDrawerItem(
@@ -263,6 +327,7 @@ fun AppNavigation(
         }
     ) {
         Scaffold(
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 // La barra superior es global
                 if (!isLogin) {
@@ -291,7 +356,6 @@ fun AppNavigation(
                 }
             }
         ) { innerPadding ->
-            // NavHost conecta cada ruta con la pantalla que debe mostrar.
             AppNavHost(
                 navController = navController,
                 modifier = Modifier.padding(innerPadding),
@@ -328,7 +392,7 @@ private fun AppNavHost(
     currentUserId: Int?,
     onNavigateTopLevel: (String) -> Unit
 ) {
-    // Argumento id del formulario de prueba; 0 crea y otro ID edita.
+    // Argumento id para el formulario de prueba (Long, porque Prueba.id es Long).
     val longIdArg = listOf(
         navArgument("id") {
             type = NavType.LongType
@@ -349,7 +413,6 @@ private fun AppNavHost(
         navArgument("idPrueba") { type = NavType.LongType }
     )
 
-    // NavHost es el contenedor que muestra la pantalla correspondiente a la ruta actual.
     NavHost(
         navController = navController,
         startDestination = Routes.LOGIN,
@@ -361,7 +424,6 @@ private fun AppNavHost(
     ) {
 
         // ---------------- LOGIN ----------------
-        // composable registra una ruta y define qué pantalla se muestra allí.
         composable(Routes.LOGIN) {
             LoginScreen(loginViewModel) {
                 // Al entrar, Home reemplaza al Login en la pila.
@@ -372,7 +434,6 @@ private fun AppNavHost(
         }
 
         // ---------------- INICIO ----------------
-        // Pantalla de inicio; desde aquí se puede crear una prueba nueva.
         composable(Routes.HOME) {
             HomeScreen(
                 viewModel = pruebaViewModel,
@@ -382,28 +443,23 @@ private fun AppNavHost(
         }
 
         // ---------------- HISTORIAL / LISTA DE PRUEBAS ----------------
-        // Lista de pruebas: desde aquí se puede crear, ver detalle o editar.
         composable(Routes.PRUEBAS) {
             PruebaListScreen(
                 viewModel = pruebaViewModel,
                 userViewModel = userViewModel,
                 onAdd = { navController.navigate(Routes.pruebaForm()) },
-                // Al editar, navega al formulario enviando el ID de la prueba.
-                onEdit = { id -> navController.navigate(Routes.pruebaForm(id)) },  //onEdit = { id -> formuladio del id},
+                onEdit = { id -> navController.navigate(Routes.pruebaForm(id)) },
                 onDetail = { id -> navController.navigate(Routes.detalle(id)) }
             )
         }
 
         // ---------------- FORMULARIO DE PRUEBA ----------------
-        // Ruta del formulario. entry contiene el ID enviado por la navegación.
         composable(Routes.PRUEBA_FORM, arguments = longIdArg) { entry ->
             PruebaFormScreen(
                 viewModel = pruebaViewModel,
                 empresaViewModel = empresaViewModel,
-                // Si no llega ID, usa 0 y el formulario queda en modo creación.
                 pruebaId = entry.arguments?.getLong("id") ?: 0L,
                 currentUserId = currentUserId,
-                // Al guardar o cancelar, vuelve a la pantalla anterior.
                 onDone = { navController.popBackStack() }
             )
         }

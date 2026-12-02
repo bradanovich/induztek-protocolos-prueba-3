@@ -4,48 +4,51 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import androidx.room.ColumnInfo
-import java.util.UUID
 
-/** Defino la entidad Prueba. **/
-
-// declaramos esta clase como entidad Room
+/**
+ * MODELO (capa Model de MVVM): prueba eléctrica registrada en terreno.
+ *
+ * Cada fila de la tabla "pruebas" representa UNA medición hecha por un técnico.
+ *
+ * Relación nueva solicitada: usuarioId indica QUIÉN realizó la prueba.
+ *   - Es una FK hacia users.id.
+ *   - Se guarda automáticamente desde el usuario que tiene la sesión iniciada
+ *     (ver PruebaFormScreen y AppNavigation).
+ *   - RESTRICT evita borrar un usuario que tenga pruebas registradas, igual
+ *     que el profesor protege la relación User -> TipoUsuario.
+ *
+ * ¿Cómo se comunica con el resto del código?
+ *   AppDatabase -> PruebaDao -> PruebaViewModel -> PruebaListScreen / PruebaFormScreen
+ *   AppDatabase -> UserDao   -> UserViewModel   -> UserListScreen (muestra el nombre)
+ */
 @Entity(
-    tableName = "pruebas",     // nombre de la tabla en SQLite
-    foreignKeys = [            // lista de claves foraneas de esta tabla
-        ForeignKey(            // define una restriccion de relación entre tablas
-            entity = User::class,   // Entidad padra: User (tabla users)
+    tableName = "pruebas",
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
             parentColumns = ["id"],
             childColumns = ["usuarioId"],
-            onDelete = ForeignKey.RESTRICT, // impide eliminar un usuario si tiene pruebas
-            onUpdate = ForeignKey.CASCADE // actualiza el id del usuario en cascada
+            onDelete = ForeignKey.RESTRICT, // No se borra un usuario que tenga pruebas
+            onUpdate = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["usuarioId"])]   // indice para la FK
+    indices = [Index(value = ["usuarioId"])] // Índice para la FK y para búsquedas por autor
 )
+data class Prueba(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,                    // 0L = prueba nueva; Room asigna el id real
 
-// clase y sus campos
-data class Prueba(   // data class representa cada registro de la tabla "pruebas"
-    @PrimaryKey(autoGenerate = true)   // definomos clave primaria y room generara automaticamente un id
-    val id: Long = 0L,   // 0 valor inicial por defecto -> tipo de dato en long
+    val tipoEquipo: String,               // Transformador, relé, celda, cable, etc.
+    val codigoEquipo: String,             // Código identificador, por ejemplo "TR-001"
+    val clienteInstalacion: String,       // Nombre de la empresa cliente (texto simple, sin FK)
+    val medicion1: Double,                // Primera medición eléctrica
+    val medicion2: Double,                // Segunda medición eléctrica
+    val observaciones: String,            // Notas del técnico (puede ir vacío)
+    val fechaHora: Long,                  // Marca de tiempo en milisegundos
 
-    // campos de la tabla "pruebas"
-    val tipoEquipo: String,
-    val codigoEquipo: String,
-    val clienteInstalacion: String,
-    val medicion1: Double,
-    val medicion2: Double,
-    val observaciones: String,
-    val fechaHora: Long,
+    val rutaFoto: String? = null,         // URI local de la foto de evidencia
+    val latitud: Double? = null,          // Ubicación capturada (puede ser null)
+    val longitud: Double? = null,         // Ubicación capturada (puede ser null)
 
-    val rutaFoto: String? = null,   // guarda la ruta o URI de la foto
-    val latitud: Double? = null,
-    val longitud: Double? = null,
-
-    val usuarioId: Int,   // guarda el id del usuario que realizo la prueba
-                         // se relaciona con User.id mediante la FK
-
-    // Se genera al crear la prueba y se guarda junto con ella en Room.
-    @ColumnInfo(defaultValue = "''")
-    val idOficina: String = UUID.randomUUID().toString()
+    val usuarioId: Int                    // FK -> users.id: autor de la prueba
 )

@@ -71,27 +71,38 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-/** Aqui se construye el formulario de pruebas **/
-
-
-@OptIn(ExperimentalMaterial3Api::class)  // acepta usar las APIs de Material3
+/**
+ * FORMULARIO DE PRUEBA (capa View).
+ *
+ *   - Todo el estado del formulario vive aquí con rememberSaveable.
+ *   - El ViewModel solo persiste en Room (savePrueba).
+ *   - Utiliza los componentes reutilizables PhotoBox y CameraCapture.
+ *
+ * Diferencia clave solicitada: cada prueba guarda el usuarioId del autor.
+ *   - Si la prueba es nueva, se usa currentUserId (el usuario logueado).
+ *   - Si se está editando, se conserva el usuarioId cargado desde Room.
+ *
+ * La pantalla NO navega por su cuenta: al guardar o cancelar llama a onDone,
+ * y AppNavigation decide volver atrás.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PruebaFormScreen(
-    viewModel: PruebaViewModel,  // gestiona lectura y persistencia de pruebas
-    empresaViewModel: EmpresaViewModel,  // proporciona las empresas
-    pruebaId: Long,  // disitigue creacion o edición de pruebas
-    currentUserId: Int?,  // identifica al usuario de la sesion actual
-    onDone: () -> Unit // avisa que se terminó o canceló; la navegación decide volver
+    viewModel: PruebaViewModel,
+    empresaViewModel: EmpresaViewModel,
+    pruebaId: Long,
+    currentUserId: Int?,
+    onDone: () -> Unit
 ) {
     val contexto = LocalContext.current
-    val scope = rememberCoroutineScope() // gestiona corutinas
+    val scope = rememberCoroutineScope()
 
     // Cliente de ubicación (recurso nativo GPS).
     val clienteUbicacion = remember {
         LocationServices.getFusedLocationProviderClient(contexto.applicationContext)
     }
 
-    // ESTADO LOCAL Y RECOMPOSICIÓN
+    // ------------------ ESTADO LOCAL DEL FORMULARIO ------------------
     var tipoEquipo by rememberSaveable { mutableStateOf("") }
     var codigoEquipo by rememberSaveable { mutableStateOf("") }
     var clienteInstalacion by rememberSaveable { mutableStateOf("") }
@@ -118,12 +129,11 @@ fun PruebaFormScreen(
     var loaded by rememberSaveable { mutableStateOf(false) }
     var visible by rememberSaveable { mutableStateOf(false) }
 
-
-    // EDICION DE PRUEBA
+    // ------------------ CARGA PARA EDITAR ------------------
     // Si pruebaId > 0, se carga la prueba desde Room. Si es 0, es una nueva.
-    LaunchedEffect(pruebaId) {  // ejecuta corrutina
+    LaunchedEffect(pruebaId) {
         if (pruebaId > 0L && !loaded) {
-            viewModel.getPrueba(pruebaId)?.let { prueba -> //?.let ejecuta si no es nulo
+            viewModel.getPrueba(pruebaId)?.let { prueba ->
                 tipoEquipo = prueba.tipoEquipo
                 codigoEquipo = prueba.codigoEquipo
                 clienteInstalacion = prueba.clienteInstalacion
@@ -138,17 +148,17 @@ fun PruebaFormScreen(
             }
         }
         loaded = true
-        visible = true // activa animacion
+        visible = true
     }
 
-    // CÁMARA (CameraX)
+    // ------------------ CÁMARA (CameraX) ------------------
     // CameraCapture ocupa la pantalla completa y devuelve la Uri de la foto.
-    if (showCamera) {  // muestra la cámara
-        CameraCapture( // abre la cámara
-            carpeta = "pruebas", // guarda la foto en la carpeta "pruebas"
-            onImageCaptured = { uri -> // recibe la Uri
-                rutaFoto = uri.toString() // guarda la Uri
-                showCamera = false // oculta la cámara
+    if (showCamera) {
+        CameraCapture(
+            carpeta = "pruebas",
+            onImageCaptured = { uri ->
+                rutaFoto = uri.toString()
+                showCamera = false
             },
             onClose = { showCamera = false }
         )
@@ -314,7 +324,7 @@ fun PruebaFormScreen(
                 }
             }
 
-            // CAMPOS DE TEXTO
+            // ---------- CAMPOS DE TEXTO ----------
             OutlinedTextField(
                 value = codigoEquipo,
                 onValueChange = { codigoEquipo = it },
@@ -323,7 +333,7 @@ fun PruebaFormScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // EMPRESA / CLIENTE
+            // ---------- EMPRESA / CLIENTE ----------
             // Desplegable con las empresas ya registradas. Si la empresa no
             // existe, se puede crear en el mismo formulario con "+ Nueva empresa".
             ExposedDropdownMenuBox(
@@ -406,7 +416,7 @@ fun PruebaFormScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // FECHA Y HORA AUTOMÁTICAS
+            // ---------- FECHA Y HORA AUTOMÁTICAS ----------
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Filled.Schedule,
@@ -426,7 +436,7 @@ fun PruebaFormScreen(
                 }
             }
 
-            // UBICACIÓN
+            // ---------- UBICACIÓN ----------
             OutlinedButton(
                 onClick = { onClickObtenerUbicacion() },
                 enabled = !cargandoUbicacion,
@@ -475,12 +485,12 @@ fun PruebaFormScreen(
                 )
             }
 
-            // ERROR DE VALIDACIÓN
+            // ---------- ERROR DE VALIDACIÓN ----------
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)
             }
 
-            // GUARDAR
+            // ---------- GUARDAR ----------
             Button(
                 onClick = {
                     val errorTipo = Validaciones.validarTipoEquipo(tipoEquipo)

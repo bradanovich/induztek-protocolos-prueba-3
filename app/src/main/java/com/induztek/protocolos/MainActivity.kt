@@ -13,9 +13,25 @@ import com.induztek.protocolos.viewmodels.PruebaViewModel
 import com.induztek.protocolos.viewmodels.TipoUsuarioViewModel
 import com.induztek.protocolos.viewmodels.UserViewModel
 
-/** se obtienen los ViewModels y empieza la interfaz **/
-
-
+/**
+ * MAINACTIVITY: única Activity de la app (patrón una Activity + Compose).
+ *
+ * Es la misma estructura del MainActivity del profesor:
+ *   - Los cinco ViewModels se crean con by viewModels() y viven mientras
+ *     la Activity esté viva.
+ *   - Cada ViewModel es AndroidViewModel, por lo que puede obtener la base
+ *     de datos con AppDatabase.getDatabase(application) sin un Factory manual.
+ *   - AppNavigation recibe los ViewModels y construye el grafo de pantallas.
+ *
+ * Flujo de comunicación:
+ *   MainActivity -> AppNavigation -> pantallas (view/ui)
+ *                        |
+ *                        +-> LoginViewModel   (sesión y login)
+ *                        +-> PruebaViewModel  (historial, detalle, comparación)
+ *                        +-> UserViewModel    (CRUD de usuarios)
+ *                        +-> TipoUsuarioViewModel (catálogo de roles)
+ *                        +-> EmpresaViewModel (catálogo de empresas/clientes)
+ */
 class MainActivity : ComponentActivity() {
 
     // ViewModels con alcance de Activity (capa ViewModel de MVVM).
