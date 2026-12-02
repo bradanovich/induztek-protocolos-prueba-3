@@ -20,9 +20,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigation.NavBackStackEntry
 
-/** definiciones de las tres animaciones **/
+/*
+ * ANIMACIONES DE LA APP, reunidas en un solo lugar (igual que el profesor).
+ *
+ *   ANIMACIÓN 1: AnimacionEntradaFormulario -> PruebaFormScreen y UserFormScreen
+ *   ANIMACIÓN 2: Modifier.pulsoYRotacion()  -> logo de LoginScreen
+ *   ANIMACIÓN 3: transiciones de navegación -> NavHost de AppNavigation
+ *
+ * Al centralizarlas aquí, todas las pantallas se comportan igual y no se
+ * repite código de animación en cada archivo.
+ */
 
-
+// ---------------------------------------------------------------------------
+// ANIMACIÓN 1: el contenido aparece con fade + deslizamiento vertical.
+// Se usa al entrar a un formulario para dar una entrada suave a la pantalla.
+// ---------------------------------------------------------------------------
 @Composable
 fun AnimacionEntradaFormulario(
     visible: Boolean,
@@ -50,7 +62,7 @@ fun Modifier.pulsoYRotacion(): Modifier {
         animationSpec = infiniteRepeatable(
             tween(900, easing = FastOutSlowInEasing),
             RepeatMode.Reverse
-         ),
+        ),
         label = "scale"
     )
 
@@ -73,7 +85,7 @@ fun Modifier.pulsoYRotacion(): Modifier {
 // AppNavigation las entrega al NavHost: enter/exit para avanzar y
 // popEnter/popExit para volver atrás.
 // ---------------------------------------------------------------------------
-private const val DURACION_NAV = 400 // duracion de las animaciones de transicion
+private const val DURACION_NAV = 400
 
 val navEnterTransition: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     slideIntoContainer(

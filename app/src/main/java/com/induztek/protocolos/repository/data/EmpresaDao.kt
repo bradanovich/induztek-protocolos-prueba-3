@@ -4,20 +4,35 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
-import com.induztek.protocolos.repository.models.Empresa  // importamos models
-import kotlinx.coroutines.flow.Flow // importamos corrutinas y sus estados Flow
+import androidx.room.Upsert
+import com.induztek.protocolos.repository.models.Empresa
+import kotlinx.coroutines.flow.Flow
 
-/** DAO de acceso a la tabla "empresas". */
+/**
+ * DAO de empresas.
+ *
+ * ¿Cómo se comunica?
+ *   PruebaFormScreen -> EmpresaViewModel -> EmpresaDao -> SQLite
+ *
+ * getAllEmpresas() devuelve un Flow: el desplegable del formulario se actualiza
+ * solo cuando se registra una empresa nueva.
+ */
 @Dao
 interface EmpresaDao {
 
-    // Consulta todas las empresas ordenadas alfabéticamente por nombre.
-    // Flow vuelve a emitir la lista cuando la tabla cambia.
+    // READ: empresas ordenadas alfabéticamente para el desplegable.
     @Query("SELECT * FROM empresas ORDER BY nombre ASC")
     fun getAllEmpresas(): Flow<List<Empresa>>
 
-    // Inserta una empresa y devuelve el ID generado.
-    // ABORT cancela la operación si se repite un nombre único.
+    // CREATE: ABORT lanza SQLiteConstraintException si el nombre ya existe,
+    // porque la columna nombre es UNIQUE. EmpresaViewModel captura el error.
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEmpresa(empresa: Empresa): Long
+
+    // Sincronización con el backend: inserta o actualiza sin borrar la fila.
+    @Upsert
+    suspend fun upsert(empresa: Empresa)
+
+    @Upsert
+    suspend fun upsertAll(empresas: List<Empresa>)
 }

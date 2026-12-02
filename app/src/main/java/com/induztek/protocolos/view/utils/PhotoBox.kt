@@ -21,9 +21,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 
-/** imagem y evento al tocar **/
-
-// Muestra la foto o un botón para tomar una nueva.
+/**
+ * COMPONENTE DE FOTO REUTILIZABLE (igual al del profesor).
+ *
+ * Muestra la imagen si ya existe una Uri o un ícono de cámara si todavía no.
+ * Al tocar el recuadro se abre la cámara (la pantalla decide cómo).
+ *
+ * Se usa en:
+ *   - UserFormScreen: foto de perfil con forma circular (circle = true).
+ *   - PruebaFormScreen: foto de evidencia con esquinas redondeadas (circle = false).
+ *
+ * La pantalla guarda la Uri devuelta por CameraCapture y la entrega a este
+ * componente; PhotoBox solo dibuja.
+ */
 @Composable
 fun PhotoBox(imageUri: String?, circle: Boolean, onTakePhoto: () -> Unit) {
     val shape = if (circle) CircleShape else RoundedCornerShape(16.dp)

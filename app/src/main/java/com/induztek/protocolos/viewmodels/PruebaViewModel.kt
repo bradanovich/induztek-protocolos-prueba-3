@@ -3,8 +3,11 @@ package com.induztek.protocolos.viewmodels
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.induztek.protocolos.repository.PruebaOperaciones
 import com.induztek.protocolos.repository.data.AppDatabase
 import com.induztek.protocolos.repository.models.Prueba
+import com.induztek.protocolos.repository.remote.RetrofitClient
+import com.induztek.protocolos.repository.remote.aPrueba
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -12,39 +15,84 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** punto de comunicación de las pantallas con el DAO,
- expone historial y contador ccomo estados visibles y
- tiene funciones para cargar, guardar y eliminar pruebas **/
-
-
-// herencia y acceso al DAO
+/**
+ * VIEWMODEL DE PRUEBAS (capa ViewModel de MVVM).
+ *
+ * Este ViewModel reemplaza al antiguo PruebaViewModel + Repository.
+ * Ahora sigue el patrón simple del profesor: el ViewModel usa el DAO
+ * directamente y expone a la UI:
+ *   - pruebas: lista reactiva (Flow -> StateFlow).
+ *   - totalPruebas: contador reactivo para Inicio.
+ *   - funciones suspend para detalle y comparación.
+ *   - savePrueba / deletePrueba para las acciones del usuario.
+ *
+ * ¿Cómo se comunica?
+ *   PruebaListScreen   -> observa pruebas
+ *   HomeScreen         -> observa totalPruebas
+ *   PruebaFormScreen   -> llama savePrueba() y getPrueba()
+ *   PruebaDetailScreen -> llama getPrueba()
+ *   CompararScreen     -> llama getPrueba() y getPreviousPrueba()
+ *
+ * La pantalla maneja su propio estado local del formulario (igual que
+ * ProductFormScreen del profesor); el ViewModel solo persiste.
+ */
 class PruebaViewModel(application: Application) : AndroidViewModel(application) {
-    private val pruebaDao = AppDatabase.getDatabase(application).pruebaDao()
-    // Con AppDatabase obtenemos el DAO que usaremos para trabajar con pruebas.
 
-    // historial
-    // Expone una lista actualizada; llama a getAllPruebas() del pruebaDao.
+    // Acceso directo al DAO, sin capa Repository, igual que el profesor.
+    private val pruebaDao = AppDatabase.getDatabase(application).pruebaDao()
+    private val api = RetrofitClient.api
+    private val operaciones = PruebaOperaciones(dao = pruebaDao, api = api)
+
+    // READ: historial reactivo. Room emite una nueva lista al insertar/editar/borrar.
     val pruebas: StateFlow<List<Prueba>> = pruebaDao.getAllPruebas()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // contador
-    // Expone la cantidad total actualizada; llama a countPruebas() del pruebaDao.
+    // READ: contador reactivo de pruebas registradas.
     val totalPruebas: StateFlow<Int> = pruebaDao.countPruebas()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    // Busca una prueba por ID para mostrarla o editarla.
+    // Sincroniza el historial del backend hacia Room (caché local).
+    suspend fun refrescar(): Boolean {
+        return runCatching {
+            val remotas = api.listarPruebas().map { it.aPrueba() }
+            withContext(Dispatchers.IO) { pruebaDao.upsertAll(remotas) }
+            true
+        }.getOrDefault(false)
+    }
+
+    // Lectura puntual para el detalle y la edición.
     suspend fun getPrueba(id: Long): Prueba? = withContext(Dispatchers.IO) {
         pruebaDao.getPruebaById(id)
     }
 
-    // Busca la prueba anterior del mismo equipo.
-    suspend fun getPreviousPrueba(codigoEquipo: String, fechaHora: Long): Prueba? =
-        withContext(Dispatchers.IO) { // ejecutamos en un hilo separado
-            pruebaDao.getPreviousPrueba(codigoEquipo, fechaHora) // llamamos al dao
+    // Lectura de la prueba anterior del mismo equipo para la comparación.
+    // Se consulta primero al backend y, si no responde, se usa la caché local.
+    suspend fun getPreviousPrueba(codigoEquipo: String, fechaHora: Long): Prueba? {
+        return try {
+            api.pruebaAnterior(codigoEquipo, fechaHora)?.aPrueba()
+                ?: withContext(Dispatchers.IO) {
+                    pruebaDao.getPreviousPrueba(codigoEquipo, fechaHora)
+                }
+        } catch (e: Exception) {
+            withContext(Dispatchers.IO) {
+                pruebaDao.getPreviousPrueba(codigoEquipo, fechaHora)
+            }
         }
+    }
 
-    // Guarda o actualiza Prueba
-    fun savePrueba(   // resive parametros de entrada
+    /**
+     * CREATE / UPDATE.
+     *
+     * id = 0L -> inserta una prueba nueva.
+     * id > 0L -> actualiza la prueba existente.
+     *
+     * usuarioId llega desde PruebaFormScreen:
+     *   - En una prueba nueva es el usuario logueado.
+     *   - En una edición se conserva el autor original cargado desde Room.
+     *
+     * Se ejecuta en Dispatchers.IO porque es una operación de base de datos.
+     */
+    fun savePrueba(
         id: Long,
         tipoEquipo: String,
         codigoEquipo: String,
@@ -58,9 +106,7 @@ class PruebaViewModel(application: Application) : AndroidViewModel(application) 
         longitud: Double?,
         usuarioId: Int
     ) {
-        // Ejecuta la operación de base de datos sin bloquear la interfaz.
-        viewModelScope.launch(Dispatchers.IO) {
-            // Construye el objeto con los datos recibidos del formulario.
+        viewModelScope.launch {
             val prueba = Prueba(
                 id = id,
                 tipoEquipo = tipoEquipo,
@@ -75,23 +121,15 @@ class PruebaViewModel(application: Application) : AndroidViewModel(application) 
                 longitud = longitud,
                 usuarioId = usuarioId
             )
-            if (id == 0L) {
-                // La prueba nueva se guarda con el idOficina que generó Prueba.
-                pruebaDao.insertPrueba(prueba)
-            } else {
-                // Recuperamos la prueba guardada para conservar su idOficina.
-                val existente = pruebaDao.getPruebaById(id) ?: return@launch
 
-                // Guardamos los campos editados con el mismo identificador de Oficina.
-                pruebaDao.updatePrueba(prueba.copy(idOficina = existente.idOficina))
-            }
+            operaciones.guardar(prueba)
         }
     }
 
-    // Elimina la prueba recibida.
+    // DELETE: la lista pide confirmación antes de llamar aquí.
     fun deletePrueba(prueba: Prueba) {
-        viewModelScope.launch(Dispatchers.IO) {
-            pruebaDao.deletePrueba(prueba)
+        viewModelScope.launch {
+            operaciones.eliminar(prueba)
         }
     }
 }

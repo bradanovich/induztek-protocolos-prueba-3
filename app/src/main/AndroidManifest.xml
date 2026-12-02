@@ -1,27 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- declaración de permisos -->
-
+<!--
+    AndroidManifest.xml
+    Manifiesto de la app "Induztek Protocolos".
+    Aquí se declaran los permisos de los recursos nativos (cámara y ubicación)
+    y la actividad principal. CameraX captura la foto y la guarda directamente
+    en el almacenamiento de la app, por eso ya no se necesita FileProvider.
+-->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- permiso para que la app se comunique con el servidor -->
+    <!-- PERMISO DE INTERNET: necesario para comunicarse con el backend mediante Retrofit -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- PERMISOS DE UBICACIÓN -->
+    <!-- PERMISO DE CÁMARA: necesario para tomar la fotografía de evidencia de la prueba -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- PERMISOS DE UBICACIÓN: se piden juntos; con la gruesa basta como mínimo -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- permiso para Android camera -->
+    <!-- La app puede usarse en equipos sin cámara: required=false evita que Play la filtre -->
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
     <uses-feature
         android:name="android.hardware.camera.any"
         android:required="false" />
-    <!-- podemos usar camara frontal o trasera (any) -->
-    <uses-permission android:name="android.permission.CAMERA" />
 
     <application
         android:allowBackup="true"
+        android:networkSecurityConfig="@xml/red_emulador"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"

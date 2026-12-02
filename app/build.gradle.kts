@@ -41,10 +41,9 @@ android {
 }
 
 dependencies {
-
-    // --> Retrofit <--
-    implementation("com.squareup.retrofit2:retrofit:2.11.0") //permite que android haga peticiones al servidor
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0") //convierte los datos -> objetos kotlin -> json segun formato del servidor
+    //Retrofit
+    implementation("com.squareup.retrofit2:retrofit:2.9.0")
+    implementation("com.squareup.retrofit2:converter-gson:2.9.0")
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -55,28 +54,29 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.androidx.compose.bom)) // Necesario para compose.ui.test.*
+    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-
-    implementation("androidx.navigation:navigation-compose:2.9.5")  // Navegación entre las 5 pantallas (Navigation Compose)
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")  // viewModel() dentro de Compose
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")  // collectAsStateWithLifecycle()
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")  // Corrutinas (tareas asíncronas)
+    //librerias nuevas
+    implementation("androidx.navigation:navigation-compose:2.9.5")            // Navegación entre las 5 pantallas (Navigation Compose)
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")    // viewModel() dentro de Compose
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")      // collectAsStateWithLifecycle()
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2") // Corrutinas (tareas asíncronas)
     // Material icons (cámara, ubicación, historial, búsqueda, etc.)
     implementation("androidx.compose.material:material-icons-extended")
     // Animaciones de navegación y de entrada del formulario
     implementation("androidx.compose.animation:animation")
 
-    // --> CameraX: cámara en vivo con PreviewView <--
-    implementation(libs.androidx.camera.core) // core de la cámara
-    implementation(libs.androidx.camera.camera2) // versión de API de Camera2
-    implementation(libs.androidx.camera.lifecycle) // estados enciende y apaga la cámara
-    implementation(libs.androidx.camera.view) // vista previa de la cámara
+    // CameraX: cámara en vivo con PreviewView (igual que el proyecto del profesor)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
 
     // Room (SQLite) - runtime y extensiones KTX
     implementation("androidx.room:room-runtime:2.6.1")    // Runtime de Room
@@ -86,7 +86,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.6.1")              // Genera DAO_Impl y AppDatabase_Impl
 
     //manipular la carga de imagenes en el cache temporal
-    implementation("io.coil-kt:coil-compose:2.7.0")  // Carga la foto capturada (Uri) en la UI
+    implementation("io.coil-kt:coil-compose:2.7.0")       // Carga la foto capturada (Uri) en la UI
 
     // Ubicación: recurso nativo del dispositivo
     implementation("com.google.android.gms:play-services-location:21.1.0")              // FusedLocationProviderClient

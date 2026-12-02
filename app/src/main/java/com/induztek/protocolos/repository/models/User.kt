@@ -6,48 +6,39 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Entidad de Room que representa la tabla "users".
- * Cada usuario tiene un tipo relacionado mediante tipoUsuarioId.
+ * MODELO (capa Model de MVVM): usuario de la aplicación.
+ *
+ * Esta entidad representa la tabla "users" de SQLite y se comunica con:
+ *   - TipoUsuario mediante la FK tipoUsuarioId (cada usuario tiene un rol).
+ *   - Prueba mediante la FK usuarioId (cada prueba registra quién la hizo).
+ *
+ * El login del sistema se resuelve con UserDao.login(), que busca una fila
+ * por email y contraseña. Por eso el email debe ser único.
+ *
+ * La contraseña se guarda en texto plano porque el proyecto es académico,
+ * exactamente como en el trabajo del profesor (no se implementa hash).
  */
 @Entity(
-    // Convierte esta clase en la tabla "users" de SQLite.
     tableName = "users",
-
-    // Define la relación entre User y TipoUsuario.
     foreignKeys = [
         ForeignKey(
-            // La tabla padre de la relación es TipoUsuario.
             entity = TipoUsuario::class,
-            // Columna principal referenciada: TipoUsuario.id.
             parentColumns = ["id"],
-            // Columna de User que guarda esa referencia.
             childColumns = ["tipoUsuarioId"],
-            // Impide borrar un tipo que todavía usa algún usuario.
-            onDelete = ForeignKey.RESTRICT,
-            // Si cambia el ID padre, actualiza la referencia relacionada.
+            onDelete = ForeignKey.RESTRICT, // No se puede borrar un tipo que esté en uso
             onUpdate = ForeignKey.CASCADE
         )
     ],
-
-    // El email no se puede repetir y tipoUsuarioId queda indexado para búsquedas.
     indices = [
-        Index(value = ["email"], unique = true),
-        Index(value = ["tipoUsuarioId"])
+        Index(value = ["email"], unique = true), // Evita dos usuarios con el mismo email
+        Index(value = ["tipoUsuarioId"])         // Índice obligatorio para la FK
     ]
 )
-
-// Cada objeto User representa una fila de la tabla "users".
 data class User(
-    // Room genera el ID al guardar un usuario nuevo.
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    // Nombre visible del usuario.
     val name: String,
-    // Correo único usado para identificar o iniciar sesión.
     val email: String,
-    // Contraseña asociada al usuario.
-    val password: String,
-    // URI opcional de la imagen de perfil.
-    val profileImageUri: String? = null,
-    // Clave foránea que apunta a TipoUsuario.id.
-    val tipoUsuarioId: Int
+    val password: String,                 // Solo para fines académicos (sin hash)
+    val profileImageUri: String? = null,  // Ruta local de la foto de perfil (puede ser null)
+    val tipoUsuarioId: Int                // FK -> tipo_usuarios.id
 )

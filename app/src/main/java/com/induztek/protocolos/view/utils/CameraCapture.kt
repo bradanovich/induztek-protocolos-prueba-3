@@ -53,12 +53,25 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.io.File
 
-/** permiso de ejecución de cámara **/
-
-@Composable //contruye la interfaz
-fun CameraCapture(  // tipo composable reutilizable
+/**
+ * COMPONENTE REUTILIZABLE DE CÁMARA (CameraX), copiado del patrón del profesor.
+ *
+ * ¿Cómo se comunica?
+ *   - PruebaFormScreen lo abre con carpeta = "pruebas".
+ *   - UserFormScreen lo abre con carpeta = "usuarios" para la foto de perfil.
+ *   - CameraScreen lo abre con carpeta = "camara".
+ *   - Cuando el usuario captura, devuelve la Uri por onImageCaptured.
+ *     La pantalla que lo invocó guarda esa Uri en su estado local.
+ *   - onClose avisa que el usuario cerró la cámara.
+ *
+ * La foto se guarda en el almacenamiento interno privado:
+ *   /data/data/com.induztek.protocolos/files/fotos/<carpeta>/img_<timestamp>.jpg
+ * No requiere permisos de almacenamiento y no aparece en la Galería.
+ */
+@Composable
+fun CameraCapture(
     carpeta: String,
-    onImageCaptured: (Uri) -> Unit, // callback que recibe una URI (reutilizable)
+    onImageCaptured: (Uri) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -72,7 +85,7 @@ fun CameraCapture(  // tipo composable reutilizable
         )
     }
 
-    // Launcher que muestra la caja de diálogo de permiso.
+    // Launcher que muestra el diálogo de permiso.
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted -> hasPermission = granted }
@@ -83,7 +96,7 @@ fun CameraCapture(  // tipo composable reutilizable
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    if (hasPermission) { // hasPermission manejo de los estados en compose
+    if (hasPermission) {
         CameraPreviewContent(carpeta, onImageCaptured, onClose, modifier)
     } else {
         // Sin permiso: se explica y se ofrece volver a pedirlo o cerrar.
@@ -103,8 +116,10 @@ fun CameraCapture(  // tipo composable reutilizable
     }
 }
 
-
-// Vista previa + captura.
+/**
+ * Vista previa + captura.
+ * Se separa de CameraCapture para que el bloque de permiso quede corto.
+ */
 @Composable
 private fun CameraPreviewContent(
     carpeta: String,
@@ -113,17 +128,17 @@ private fun CameraPreviewContent(
     modifier: Modifier
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current // seleccion y visualizacion de la camara
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     // Lente actual: trasera por defecto.
     var lensFacing by remember { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
 
-    // imagen en vivo.
+    // PreviewView es la vista Android donde CameraX dibuja la cámara.
     val previewView = remember {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
 
-    // encargado de tomar la foto
+    // ImageCapture es el caso de uso que toma la foto.
     val imageCapture = remember {
         ImageCapture.Builder()
             .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
@@ -142,7 +157,6 @@ private fun CameraPreviewContent(
                 it.setSurfaceProvider(previewView.surfaceProvider)
             }
 
-            // seleccion la camara a usar
             val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
 
             try {
@@ -158,7 +172,6 @@ private fun CameraPreviewContent(
         }
     }
 
-    // Box que contiene la vista previa y los botones.
     Box(modifier = modifier.fillMaxSize().background(Color.Black)) {
 
         // Vista previa de la cámara.
@@ -217,8 +230,11 @@ private fun CameraPreviewContent(
     }
 }
 
-// Captura la foto y la devuelve.
-private fun takePhoto( //funcion que captura la foto
+/**
+ * Guarda la foto en el almacenamiento interno privado y devuelve su Uri.
+ * La carpeta se crea si no existe. El nombre usa timestamp para no sobrescribir.
+ */
+private fun takePhoto(
     context: Context,
     carpeta: String,
     imageCapture: ImageCapture,
